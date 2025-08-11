@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>PELLETB Study App</title>
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- React (production UMD) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+  <!-- Babel to run JSX in the browser -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <meta name="description" content="Study app for the California POST PELLETB exam. Not affiliated with CA POST." />
+</head>
+<body class="bg-slate-50">
+  <div id="root"></div>
+
+  <script type="text/babel" data-presets="react">
+    const { useState, useEffect, useMemo } = React;
+
+    const Section = ({ title, subtitle, children }) => (
+      <div className="max-w-5xl mx-auto p-4">
+        <div className="mb-6">
+          <h2 className="text-3xl font-bold tracking-tight">{title}</h2>
+          {subtitle && <p className="text-slate-600 mt-1">{subtitle}</p>}
+        </div>
+        <div className="grid gap-4">{children}</div>
+      </div>
+    );
+
+    const Card = ({ children }) => (
+      <div className="rounded-2xl border border-slate-200 shadow-sm p-4 bg-white">{children}</div>
+    );
+
+    const Button = ({ children, onClick, variant="primary", disabled=false }) => {
+      const base = "px-4 py-2 rounded-xl text-sm font-medium transition focus:outline-none focus:ring-2";
+      const styles = {
+        primary: "bg-black text-white hover:bg-slate-800 focus:ring-black disabled:opacity-50",
+        ghost: "bg-transparent text-black hover:bg-slate-100 focus:ring-slate-400",
+        outline: "bg-white border border-slate-300 text-black hover:bg-slate-50 focus:ring-slate-400",
+      };
+      return (
+        <button className={`${base} ${styles[variant]}`} onClick={onClick} disabled={disabled}>
+          {children}
+        </button>
+      );
+    };
+
+    const Pill = ({ children }) => (
+      <span className="inline-block text-xs bg-slate-100 text-slate-700 rounded-full px-2 py-1">{children}</span>
+    );
+
+    // ---------- Data ----------
+    const lessons = [
+      {
+        key: "spelling",
+        title: "Spelling",
+        summary:
+          "You will choose correctly spelled words. Strategy: sound it out, check common patterns (i before e, double consonants), and eliminate rare letter combos.",
+        examples: [
+          { q: "Which is correct?", choices: ["Occured", "Occurred", "Ocurred", "Occurrred"], answer: 1, why: "Double the 'r' in occurred; other variants break common rules." },
+          { q: "Which is correct?", choices: ["Seperate", "Separate", "Seperete", "Seperate"], answer: 1, why: "The correct spelling is 'separate' (think 'a rat' inside: sep-a-rat-e)." },
+        ],
+      },
+      {
+        key: "vocab",
+        title: "Vocabulary (Meaning/Synonyms)",
+        summary:
+          "Pick the closest meaning. Strategy: define the word in your own terms, then match tone and precision (avoid extreme or off-tone choices).",
+        examples: [
+          { q: "Select the closest meaning of: CANDID", choices: ["dishonest", "frank", "quiet", "formal"], answer: 1, why: "'Candid' means frank or honest in expression." },
+          { q: "Select the closest meaning of: ALLEVIATE", choices: ["to worsen", "to reduce", "to debate", "to avoid"], answer: 1, why: "'Alleviate' means to reduce or make less severe." },
+        ],
+      },
+      {
+        key: "grammar",
+        title: "Grammar & Clarity",
+        summary:
+          "Choose the clearest, most grammatically correct sentence. Strategy: prefer concise, active voice; ensure subject–verb agreement; avoid comma splices.",
+        examples: [
+          {
+            q: "Choose the best sentence:",
+            choices: [
+              "The officers was notified about the call.",
+              "The officer were notified about the call.",
+              "The officers were notified about the call.",
+              "The officer was notified about the calls.",
+            ],
+            answer: 2,
+            why: "Plural subject 'officers' takes 'were'; option 3 is correct and clear.",
+          },
+          {
+            q: "Choose the best sentence:",
+            choices: [
+              "The suspect fled, the officers pursued.",
+              "The suspect fled; the officers pursued.",
+              "The suspect fled: the officers pursued",
+              "The suspect fled the officers pursued",
+            ],
+            answer: 1,
+            why: "Use a semicolon to join two independent clauses; option 2 fixes the comma splice.",
+          },
+        ],
+      },
+      {
+        key: "reading",
+        title: "Reading Comprehension",
+        summary:
+          "Read the passage, then answer literal and inferential questions. Strategy: read the question stem first, scan for keywords, then confirm in context.",
+        passage:
+          "During a routine patrol, Officer Diaz noticed a parked vehicle with its engine running and headlights off behind a closed business. After locating the driver, Diaz observed open containers in the front seat and signs of impairment. Diaz requested backup before conducting a field sobriety evaluation.",
+        questions: [
+          { q: "What did Officer Diaz notice first?", choices: ["An open business", "A parked vehicle with engine running", "A crash", "A stalled vehicle"], answer: 1, why: "First sentence states the observation." },
+          { q: "What was Diaz's action before the evaluation?", choices: ["Arrested the driver", "Called EMS", "Requested backup", "Seized the vehicle"], answer: 2, why: "Text says Diaz requested backup before the evaluation." },
+          { q: "Which is a reasonable inference?", choices: ["Diaz ignored policy", "It was after business hours", "The driver had no license", "There was a passenger"], answer: 1, why: "'Closed business' implies after hours." },
+        ],
+      },
+      {
+        key: "cloze",
+        title: "CLOZE (Context Fill‑in‑the‑Blank)",
+        summary:
+          "Choose the word that best fits meaning, grammar, and logic. Strategy: read the entire sentence first, predict, then match grammar/tense.",
+        clozeText:
+          "Witnesses reported a loud noise followed by smoke. Officers established a perimeter to keep pedestrians ___ the area while investigators assessed the scene.",
+        clozeChoices: ["among", "between", "within", "away from"],
+        clozeAnswer: 3,
+        clozeWhy: "'Away from' matches the goal of keeping people at a distance for safety.",
+      },
+      {
+        key: "report",
+        title: "Report Writing (Ordering & Clarity)",
+        summary:
+          "You may need to order sentences and choose the clearest phrasing. Strategy: arrange facts chronologically, avoid slang, stick to observable facts.",
+        ordering: [
+          "Diaz requested backup and began a field sobriety evaluation.",
+          "At 23:15, Officer Diaz observed a running vehicle behind a closed store.",
+          "Diaz contacted the driver and noticed open containers and impairment signs.",
+        ],
+        correctOrder: [1, 2, 0],
+        orderingWhy: "Reports typically begin with time/observation, then contact/observations, then actions taken.",
+      },
+    ];
+
+    const practiceItems = [
+      { type: "spelling", q: "Choose the correct spelling:", choices: ["Acommodate", "Accommodate", "Accomodate", "Acomodate"], answer: 1 },
+      { type: "vocab", q: "Closest meaning of: PRUDENT", choices: ["reckless", "careful", "loud", "obvious"], answer: 1 },
+      { type: "grammar", q: "Choose the best sentence:", choices: [
+        "There is many reports missing.",
+        "There are many reports missing.",
+        "There were many report missing.",
+        "There is many report missing.",
+      ], answer: 1 },
+      { type: "reading", q: "From the passage, what did Diaz observe in the front seat?", choices: ["A weapon", "Open containers", "Cash", "Nothing unusual"], answer: 1 },
+      { type: "cloze", q: "Fill the blank: Officers secured the scene and directed traffic ___ the detour.", choices: ["onto", "under", "beside", "across"], answer: 0 },
+      { type: "report", q: "Which sentence should come FIRST in a clear report?", choices: [
+        "I told the driver he was under arrest.",
+        "At 19:42 I arrived at 3rd & Pine in response to a collision.",
+        "I transported the driver to jail.",
+        "I completed the paperwork at the station.",
+      ], answer: 1 },
+    ];
+
+    const flashcardsSeed = [
+      { front: "CLOZE Strategy", back: "Read entire sentence, predict the word, then match grammar/tense and meaning." },
+      { front: "Report Writing Rule", back: "Be chronological, objective, and concise. Avoid slang and opinions." },
+      { front: "T‑Scores", back: "Standardized score (mean 50, SD 10). Departments set their own minimums; higher is better." },
+      { front: "Comma Splice", back: "Two independent clauses joined by a comma only — fix with semicolon or conjunction." },
+      { front: "Common Misspelling", back: "Accommodate (two c’s, two m’s). Separate (sep‑a‑rat‑e). Occurred (double r)." },
+    ];
+
+    function Lesson({ data }) {
+      return (
+        <Card>
+          <h4 className="font-semibold text-lg">{data.title}</h4>
+          <p className="text-slate-700 mt-1">{data.summary}</p>
+          {data.passage && (
+            <div className="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-800">{data.passage}</div>
+          )}
+          <div className="mt-4 grid gap-4">
+            {data.examples && data.examples.map((ex, idx) => <MCQBlock key={idx} data={ex} name={`ex-${data.key}-${idx}`} />)}
+            {data.clozeText && <ClozeExercise text={data.clozeText} choices={data.clozeChoices} answer={data.clozeAnswer} why={data.clozeWhy} name={`cloze-${data.key}`} />}
+            {data.ordering && <OrderingExercise sentences={data.ordering} correctOrder={data.correctOrder} why={data.orderingWhy} />}
+            {data.questions && <QAExercise questions={data.questions} name={`read-${data.key}`} />}
+          </div>
+        </Card>
+      );
+    }
+
+    function MCQBlock({ data, name }) {
+      const [pick, setPick] = useState(null);
+      const [show, setShow] = useState(false);
+      return (
+        <div className="border border-slate-200 rounded-xl p-3">
+          <p className="font-medium">{data.q}</p>
+          <div className="mt-2 grid gap-2">
+            {data.choices.map((c, i) => (
+              <label key={i} className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer ${pick === i ? "border-black" : "border-slate-200"}`}>
+                <input type="radio" name={name} onChange={() => setPick(i)} checked={pick === i} />
+                <span>{c}</span>
+              </label>
+            ))}
+          </div>
+          <div className="mt-2 flex gap-2">
+            <Button variant="outline" onClick={() => setShow(true)}>Check</Button>
+            {show && (
+              <span className="text-sm">
+                {pick === data.answer ? (
+                  <span className="text-emerald-700 font-medium">Correct.</span>
+                ) : (
+                  <span className="text-rose-700 font-medium">Try again.</span>
+                )}
+                <span className="block text-slate-600 mt-1">{data.why}</span>
+              </span>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function ClozeExercise({ text, choices, answer, why, name }) {
+      const [pick, setPick] = useState(null);
+      const [show, setShow] = useState(false);
+      return (
+        <div className="border border-slate-200 rounded-xl p-3">
+          <p className="mb-2">{text.replace("___", "_____")}</p>
+          <div className="grid gap-2">
+            {choices.map((c, i) => (
+              <label key={i} className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer ${pick === i ? "border-black" : "border-slate-200"}`}>
+                <input type="radio" name={name} onChange={() => setPick(i)} checked={pick === i} />
+                <span>{c}</span>
+              </label>
+            ))}
+          </div>
+          <div className="mt-2 flex gap-2 items-center">
+            <Button variant="outline" onClick={() => setShow(true)}>Check</Button>
+            {show && (
+              <span className="text-sm">
+                {pick === answer ? (
+                  <span className="text-emerald-700 font-medium">Correct.</span>
+                ) : (
+                  <span className="text-rose-700 font-medium">Not quite.</span>
+                )}
+                <span className="block text-slate-600 mt-1">{why}</span>
+              </span>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function OrderingExercise({ sentences, correctOrder, why }) {
+      const [order, setOrder] = useState(sentences.map((_, i) => i));
+      const [checked, setChecked] = useState(null);
+      const move = (i, dir) => {
+        const j = i + dir;
+        if (j < 0 || j >= order.length) return;
+        const next = [...order];
+        [next[i], next[j]] = [next[j], next[i]];
+        setOrder(next);
+      };
+      const asText = (arr) => arr.map((idx) => sentences[idx]).join(" | ");
+      return (
+        <div className="border border-slate-200 rounded-xl p-3">
+          <p className="font-medium mb-2">Arrange these sentences into the clearest chronological order.</p>
+          <ul className="space-y-2">
+            {order.map((idx, i) => (
+              <li key={idx} className="p-2 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+                <span className="text-sm">{sentences[idx]}</span>
+                <div className="flex gap-1">
+                  <Button variant="ghost" onClick={() => move(i, -1)}>↑</Button>
+                  <Button variant="ghost" onClick={() => move(i, 1)}>↓</Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex gap-2 items-center">
+            <Button variant="outline" onClick={() => setChecked(order.every((v, i) => v === correctOrder[i]))}>Check</Button>
+            {checked !== null && (
+              <span className="text-sm">
+                {checked ? (
+                  <span className="text-emerald-700 font-medium">Correct order!</span>
+                ) : (
+                  <span className="text-rose-700 font-medium">Reorder and try again.</span>
+                )}
+                <span className="block text-slate-600 mt-1">{why}</span>
+              </span>
+            )}
+          </div>
+          <p className="mt-2 text-xs text-slate-500">Your order: {asText(order)}</p>
+        </div>
+      );
+    }
+
+    function QAExercise({ questions, name }) {
+      return (
+        <div className="grid gap-3">
+          {questions.map((q, i) => (
+            <MCQ key={i} q={q.q} choices={q.choices} answer={q.answer} why={q.why} name={`${name}-${i}`} />
+          ))}
+        </div>
+      );
+    }
+
+    function MCQ({ q, choices, answer, why, name }) {
+      const [pick, setPick] = useState(null);
+      const [show, setShow] = useState(false);
+      return (
+        <div className="border border-slate-200 rounded-xl p-3">
+          <p className="font-medium">{q}</p>
+          <div className="mt-2 grid gap-2">
+            {choices.map((c, i) => (
+              <label key={i} className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer ${pick === i ? "border-black" : "border-slate-200"}`}>
+                <input type="radio" name={name} onChange={() => setPick(i)} checked={pick === i} />
+                <span>{c}</span>
+              </label>
+            ))}
+          </div>
+          <div className="mt-2 flex gap-2 items-center">
+            <Button variant="outline" onClick={() => setShow(true)}>Check</Button>
+            {show && (
+              <span className="text-sm">
+                {pick === answer ? (
+                  <span className="text-emerald-700 font-medium">Correct.</span>
+                ) : (
+                  <span className="text-rose-700 font-medium">Not quite.</span>
+                )}
+                {why && <span className="block text-slate-600 mt-1">{why}</span>}
+              </span>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function Overview() {
+      return (
+        <Section title="PELLETB — What’s on the Test?" subtitle="Everything you need to study, in one place.">
+          <Card>
+            <div className="grid gap-3 text-slate-800">
+              <p>The POST Entry‑Level Law Enforcement Test Battery (PELLETB) measures reading and writing skills essential for police work. Sections typically include:</p>
+              <ul className="list-disc pl-6 space-y-1">
+                <li><b>Spelling</b> — choose correctly spelled words</li>
+                <li><b>Vocabulary</b> — select closest meanings/synonyms</li>
+                <li><b>Grammar & Clarity</b> — pick the best, clearest sentence</li>
+                <li><b>Reading Comprehension</b> — answer questions from a passage</li>
+                <li><b>CLOZE</b> — fill blanks using context</li>
+                <li><b>Report Writing</b> — order events logically; write clearly</li>
+              </ul>
+              <div className="flex flex-wrap gap-2 mt-2">
+                <Pill>Time on task</Pill><Pill>Active recall</Pill><Pill>Short daily drills</Pill><Pill>Practice under timer</Pill>
+              </div>
+            </div>
+          </Card>
+          <Card>
+            <h3 className="font-semibold mb-2">How scoring works (T‑Scores)</h3>
+            <p className="text-slate-700">Results are reported as T‑scores (mean 50, SD 10). Agencies set their own cutoffs (e.g., 42–50+). Aim to exceed the minimum by a comfortable margin; the higher your T‑score, the stronger your application.</p>
+          </Card>
+        </Section>
+      );
+    }
+
+    function Lessons() {
+      return (
+        <Section title="Lessons & Mini‑Quizzes" subtitle="Learn the concepts, then immediately practice them.">
+          {lessons.map((l) => <Lesson key={l.key} data={l} />)}
+        </Section>
+      );
+    }
+
+    function TimedDrill({ minutes = 5 }) {
+      const [time, setTime] = useState(minutes * 60);
+      const [running, setRunning] = useState(false);
+      const [idx, setIdx] = useState(0);
+      const [score, setScore] = useState(0);
+
+      useEffect(() => {
+        if (!running) return;
+        const t = setInterval(() => setTime((s) => (s > 0 ? s - 1 : 0)), 1000);
+        return () => clearInterval(t);
+      }, [running]);
+
+      const item = practiceItems[idx % practiceItems.length];
+
+      return (
+        <div className="border border-slate-200 rounded-xl p-3">
+          <div className="flex items-center justify-between">
+            <div className="text-sm"><b>Time:</b> {Math.floor(time / 60)}:{String(time % 60).padStart(2, "0")}</div>
+            <div className="text-sm"><b>Score:</b> {score}</div>
+          </div>
+          {!running ? (
+            <div className="mt-3 flex gap-2">
+              <Button onClick={() => { setTime(minutes * 60); setRunning(true); setIdx(0); setScore(0); }}>Start</Button>
+              <Button variant="outline" onClick={() => { setTime(minutes * 60); setIdx(0); setScore(0); }}>Reset</Button>
+            </div>
+          ) : time === 0 ? (
+            <div className="mt-3">
+              <p className="font-medium">Time! Final score: {score}</p>
+              <div className="mt-2 flex gap-2">
+                <Button onClick={() => { setTime(minutes * 60); setIdx(0); setScore(0); setRunning(true); }}>Run Again</Button>
+                <Button variant="outline" onClick={() => { setRunning(false); }}>Stop</Button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-3">
+              <MCQ key={`td-${idx}`} q={item.q} choices={item.choices} answer={item.answer} name={`td-${idx}`} />
+              <div className="mt-2 flex gap-2">
+                <Button variant="outline" onClick={() => { setScore((s) => s + 1); setIdx((i) => i + 1); }}>Mark Correct</Button>
+                <Button variant="outline" onClick={() => setIdx((i) => i + 1)}>Skip / Next</Button>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function TimedCloze({ count = 5 }) {
+      const bank = [
+        { text: "The witness was uncertain and asked to ___ the statement.", choices: ["revise", "reverse", "rehearse", "relieve"], answer: 0 },
+        { text: "Officers located the suspect ___ the alley behind the store.", choices: ["among", "within", "in", "in"], answer: 2 },
+        { text: "Paramedics arrived promptly and ___ first aid.", choices: ["provided", "provisioned", "prohibited", "provoked"], answer: 0 },
+        { text: "The report should be clear, concise, and ___.", choices: ["objective", "objection", "objectionable", "obliged"], answer: 0 },
+        { text: "The sergeant advised us to remain ___ until backup arrived.", choices: ["stationery", "stationary", "status", "statute"], answer: 1 },
+      ];
+      const [i, setI] = useState(0);
+      const [correct, setCorrect] = useState(0);
+      const [picked, setPicked] = useState(null);
+
+      const item = bank[i];
+      return (
+        <div className="border border-slate-200 rounded-xl p-3">
+          {i >= count ? (
+            <div>
+              <p className="font-medium">Done. Correct: {correct} / {count}</p>
+              <Button onClick={() => { setI(0); setCorrect(0); setPicked(null); }}>Restart</Button>
+            </div>
+          ) : (
+            <div>
+              <p className="mb-2">{item.text.replace("___", "_____")}</p>
+              <div className="grid gap-2">
+                {item.choices.map((c, idx) => (
+                  <label key={idx} className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer ${picked === idx ? "border-black" : "border-slate-200"}`}>
+                    <input type="radio" name={`tc-${i}`} onChange={() => setPicked(idx)} checked={picked === idx} />
+                    <span>{c}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="mt-2 flex gap-2">
+                <Button variant="outline" onClick={() => {
+                  if (picked === item.answer) setCorrect((c) => c + 1);
+                  setPicked(null);
+                  setI((x) => x + 1);
+                }}>Submit</Button>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function Drills() {
+      return (
+        <Section title="Skill Drills" subtitle="Build speed and accuracy with targeted reps.">
+          <Card>
+            <h4 className="font-semibold text-lg">5‑Minute Mixed Drill</h4>
+            <p className="text-slate-700 mb-3">Answer as many as you can in five minutes. Aim for accuracy first, then speed.</p>
+            <TimedDrill minutes={5} />
+          </Card>
+          <Card>
+            <h4 className="font-semibold text-lg">CLOZE Speed Builder</h4>
+            <TimedCloze count={5} />
+          </Card>
+        </Section>
+      );
+    }
+
+    function PracticeTest() {
+      const [answers, setAnswers] = useState(practiceItems.map(() => null));
+      const [scored, setScored] = useState(false);
+      const correctCount = useMemo(
+        () => practiceItems.reduce((acc, it, i) => acc + (answers[i] === it.answer ? 1 : 0), 0),
+        [answers]
+      );
+
+      return (
+        <Section title="Mini Practice Test" subtitle="A quick check of your readiness.">
+          <Card>
+            <div className="grid gap-4">
+              {practiceItems.map((it, i) => (
+                <div key={i} className="border border-slate-200 rounded-xl p-3">
+                  <p className="text-xs text-slate-500 mb-1">Item {i + 1} — {it.type.toUpperCase()}</p>
+                  <MCQ q={it.q} choices={it.choices} answer={it.answer} name={`pt-${i}`} />
+                  <div className="mt-2 text-sm text-slate-600">
+                    Your selection: {answers[i] == null ? "(not recorded; use buttons)" : String.fromCharCode(65 + answers[i])}
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    {it.choices.map((_, choiceIdx) => (
+                      <Button key={choiceIdx} variant="outline" onClick={() => setAnswers((prev) => prev.map((v, j) => (j === i ? choiceIdx : v)))}>
+                        Mark {String.fromCharCode(65 + choiceIdx)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <div className="flex items-center gap-3">
+                <Button onClick={() => setScored(true)}>Score Test</Button>
+                {scored && <span className="text-slate-800">Score: {correctCount} / {practiceItems.length} ({Math.round((correctCount / practiceItems.length) * 100)}%)</span>}
+                {scored && <span className="text-slate-500 text-sm">(This is a quick check, not an official PELLETB.)</span>}
+              </div>
+            </div>
+          </Card>
+        </Section>
+      );
+    }
+
+    function Flashcards() {
+      const [cards, setCards] = useState(flashcardsSeed);
+      const [i, setI] = useState(0);
+      const [flipped, setFlipped] = useState(false);
+      const card = cards[i % cards.length];
+      return (
+        <Section title="Flashcards" subtitle="Tap to flip. Cycle daily.">
+          <Card>
+            <div className="h-40 flex items-center justify-center text-center border border-dashed border-slate-300 rounded-xl cursor-pointer select-none" onClick={() => setFlipped((f) => !f)}>
+              <p className="mx-4 text-lg">{flipped ? card.back : card.front}</p>
+            </div>
+            <div className="mt-3 flex gap-2">
+              <Button variant="outline" onClick={() => { setFlipped(false); setI((x) => (x - 1 + cards.length) % cards.length); }}>Prev</Button>
+              <Button onClick={() => { setFlipped(false); setI((x) => (x + 1) % cards.length); }}>Next</Button>
+            </div>
+          </Card>
+          <Card>
+            <h4 className="font-semibold">Add Your Own</h4>
+            <AddCard onAdd={(c) => setCards((arr) => [...arr, c])} />
+          </Card>
+        </Section>
+      );
+    }
+
+    function AddCard({ onAdd }) {
+      const [front, setFront] = useState("");
+      const [back, setBack] = useState("");
+      return (
+        <div className="grid gap-2">
+          <input className="border rounded-lg p-2" placeholder="Front" value={front} onChange={(e) => setFront(e.target.value)} />
+          <input className="border rounded-lg p-2" placeholder="Back" value={back} onChange={(e) => setBack(e.target.value)} />
+          <div>
+            <Button onClick={() => { if (front && back) { onAdd({ front, back }); setFront(""); setBack(""); } }}>Add Card</Button>
+          </div>
+        </div>
+      );
+    }
+
+    function Tips() {
+      return (
+        <Section title="Tips & Test Day" subtitle="Practical guidance to maximize your score.">
+          <Card>
+            <h4 className="font-semibold mb-2">Study Plan (2–3 weeks)</h4>
+            <ol className="list-decimal pl-6 space-y-1 text-slate-700">
+              <li>Daily: 15–25 minutes of lessons (rotate sections).</li>
+              <li>Daily: 10 minutes of flashcards (vocabulary, rules, misspellings).</li>
+              <li>Every other day: 5‑minute mixed drill + 5‑minute CLOZE speed.</li>
+              <li>Weekly: 1 full practice (45–60 minutes) under a timer.</li>
+              <li>Last 3 days: focus on weak areas; sleep, hydrate, light review only.</li>
+            </ol>
+          </Card>
+          <Card>
+            <h4 className="font-semibold mb-2">Test‑Day Checklist</h4>
+            <ul className="list-disc pl-6 space-y-1 text-slate-700">
+              <li>Arrive early with ID and required materials.</li>
+              <li>Read instructions carefully; preview questions before passages.</li>
+              <li>Answer every question; eliminate obviously wrong choices.</li>
+              <li>Manage time—don’t stall; mark and move, then return if possible.</li>
+              <li>Use scratch space to outline report‑writing order.</li>
+            </ul>
+          </Card>
+          <Card>
+            <h4 className="font-semibold mb-2">Ethics & Reality Check</h4>
+            <p className="text-slate-700">This app is for legitimate preparation. The real test evaluates skills you’ll use on the job—build the skill, don’t search for shortcuts.</p>
+          </Card>
+        </Section>
+      );
+    }
+
+    const tabs = [
+      { key: "overview", label: "Overview", component: <Overview /> },
+      { key: "lessons", label: "Lessons", component: <Lessons /> },
+      { key: "drills", label: "Drills", component: <Drills /> },
+      { key: "practice", label: "Practice Test", component: <PracticeTest /> },
+      { key: "flash", label: "Flashcards", component: <Flashcards /> },
+      { key: "tips", label: "Tips & Test Day", component: <Tips /> },
+    ];
+
+    function PelletBStudyApp() {
+      const [tab, setTab] = useState("overview");
+
+      useEffect(() => {
+        const id = "pelletb-fallback-style";
+        if (!document.getElementById(id)) {
+          const style = document.createElement("style");
+          style.id = id;
+          style.innerHTML = `body{background:#f8fafc} .fallback{font-family:ui-sans-serif,system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif}`;
+          document.head.appendChild(style);
+        }
+      }, []);
+
+      return (
+        <div className="fallback min-h-screen">
+          <header className="sticky top-0 z-10 bg-white/80 backdrop-blur border-b border-slate-200">
+            <div className="max-w-5xl mx-auto p-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-2xl bg-black" />
+                <div>
+                  <h1 className="text-xl font-bold leading-none">PELLETB Study App</h1>
+                  <p className="text-xs text-slate-500">California POST entry test prep</p>
+                </div>
+              </div>
+              <nav className="flex flex-wrap gap-2">
+                {tabs.map((t) => (
+                  <button
+                    key={t.key}
+                    className={`px-3 py-1.5 rounded-xl text-sm border ${tab === t.key ? "bg-black text-white border-black" : "bg-white border-slate-300 hover:bg-slate-50"}`}
+                    onClick={() => setTab(t.key)}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </nav>
+            </div>
+          </header>
+
+          <main className="py-6">
+            {tabs.find((t) => t.key === tab)?.component}
+          </main>
+
+          <footer className="border-t border-slate-200 py-6">
+            <div className="max-w-5xl mx-auto px-4 text-slate-500 text-sm flex items-center justify-between">
+              <span>© {new Date().getFullYear()} PELLETB Study App</span>
+              <span>Built for practice and learning only • Not affiliated with CA POST</span>
+            </div>
+          </footer>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<PelletBStudyApp />);
+  </script>
+</body>
+</html>
